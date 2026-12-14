@@ -70,9 +70,13 @@ class CompareCLI(kwconf.Config):
 
 def main(argv: list[str] | None = None) -> int:
     args = CompareCLI.cli(argv=True if argv is None else argv, strict=True, special_options=False)
-    if not args.mapping.strip() or args.mapping.strip().lower() in {'none', 'null'}:
+    mapping = args.mapping
+    if mapping is None or not mapping.strip() or mapping.strip().lower() in {'none', 'null'}:
         raise SystemExit('a cross-engine comparison needs an explicit --mapping justification')
-    comparison = compare(args.left_fpath, args.right_fpath, args.mapping)
+    left, right = args.left_fpath, args.right_fpath
+    if left is None or right is None:
+        raise SystemExit('both --left_fpath and --right_fpath are required')
+    comparison = compare(left, right, mapping)
     out = Path(args.out_fpath)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(comparison, indent=2, sort_keys=True) + '\n')

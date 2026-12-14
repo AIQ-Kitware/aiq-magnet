@@ -65,6 +65,7 @@ async def main():
 asyncio.run(main())
 '''
     env = dict(os.environ, PYTHONPATH=str(root), HARBOR_TELEMETRY='0')
+    assert WORKER is not None
     output = subprocess.check_output([WORKER, '-c', code], env=env, text=True)
     image = output.strip().splitlines()[-1]
     task = tmp_path_factory.mktemp('magnet-harbor-tasks') / 'division'
@@ -92,7 +93,8 @@ def lease(tmp_path, monkeypatch, request):
             'runtime': {'image': 'example/vllm@sha256:' + 'b' * 64, 'max_model_len': 8192}}}}))
     monkeypatch.setenv('INFER_STACK_CATALOG', str(catalog))
     sys.path.insert(0, str(repo()))
-    from tests.native.scripted_endpoint import scripted_endpoint
+    # This fixture lives in the pinned evaluator checkout, not the installed wheel.
+    from tests.native.scripted_endpoint import scripted_endpoint  # ty: ignore[import-not-found]
 
     patch = repo() / 'tests/native/harbor_tasks/division/solution/model.patch'
     commands = [
@@ -103,6 +105,7 @@ def lease(tmp_path, monkeypatch, request):
             "        raise ValueError(\"zero denominator\")\\n    return numerator / denominator\\n')"),
         'cd /app && python -m pytest -q test_calc.py',
     ]
+    assert INFER is not None
     with scripted_endpoint(commands, error=bool(getattr(request, 'param', False))) as (url, calls):
         shim = tmp_path / 'bin/infer-stack'
         shim.parent.mkdir()
@@ -144,6 +147,7 @@ def container_settings(lease, tasks):
     import magnet
     from magnet.containers import ContainerSettings
 
+    assert WORKER is not None
     worker = Path(WORKER).parent.parent
     orchestrator = Path(sys.executable).parent.parent
     def base(venv):

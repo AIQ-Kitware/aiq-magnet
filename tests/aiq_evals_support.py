@@ -75,7 +75,7 @@ def _env_python(var: str) -> str | None:
 
 
 HELM_PYTHON = os.environ.get('AIQ_EVALS_HELM_PYTHON', sys.executable)
-HAS_HELM = _python_has(HELM_PYTHON, 'helm')
+HAS_HELM = _python_has(HELM_PYTHON, 'helm') and _python_has(sys.executable, 'magnet_evals')
 INSPECT_PYTHON = _env_python('AIQ_EVALS_INSPECT_PYTHON')
 HAS_INSPECT = _python_has(INSPECT_PYTHON, 'inspect_ai')
 OLMO_PYTHON = _env_python('AIQ_EVALS_OLMO_PYTHON')
@@ -108,7 +108,7 @@ def _docker_usable() -> bool:
 
 HAS_DOCKER = _docker_usable()
 
-needs_helm = needs(HAS_HELM, 'needs crfm-helm in $AIQ_EVALS_HELM_PYTHON (default: this interpreter)')
+needs_helm = needs(HAS_HELM, 'needs aiq-magnet-evals in the caller and crfm-helm in $AIQ_EVALS_HELM_PYTHON (default: this interpreter)')
 needs_inspect = needs(HAS_INSPECT, 'needs $AIQ_EVALS_INSPECT_PYTHON with inspect-ai')
 needs_olmo = needs(HAS_OLMO, 'needs $AIQ_EVALS_OLMO_PYTHON with olmo-eval')
 needs_repo = needs(REPO is not None, 'needs an aiq-magnet-evals source checkout ($AIQ_EVALS_REPO)')

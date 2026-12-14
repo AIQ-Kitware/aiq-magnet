@@ -135,6 +135,7 @@ def test_olmo_agent_runs_inside_a_real_lease_and_reuse_takes_none(tmp_path, leas
         from magnet.backends.aiq_evals.pipeline import EvaluationNode
         from magnet.containers import ContainerSettings
 
+        assert OLMO_PYTHON is not None
         worker_venv = Path(OLMO_PYTHON).parent.parent
         container_venv = Path(CONTAINER_VENV)
         settings = ContainerSettings.coerce(

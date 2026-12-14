@@ -73,9 +73,13 @@ def resolve(request_dict: dict, worker_python: str | None, import_source: str | 
 
 def main(argv: list[str] | None = None) -> int:
     args = ResolveNodeCLI.cli(argv=True if argv is None else argv, strict=True, special_options=False)
+    request = args.request
+    if request is None:
+        print('--request is required', file=sys.stderr)
+        return 1
     try:
         payload = resolve(
-            json.loads(args.request),
+            json.loads(request),
             args.worker_python or None,
             args.import_source or None,
             bool(args.allow_external_symlinks),

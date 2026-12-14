@@ -10,6 +10,8 @@ aiohttp==3.14.1
     #   gcsfs
 aiosignal==1.4.0
     # via aiohttp
+aiq-magnet-evals==0.1.0
+    # via aiq-magnet
 annotated-doc==0.0.4
     # via typer
 annotated-types==0.7.0
@@ -183,9 +185,10 @@ joblib==1.5.3
     #   scikit-learn
 kwarray==0.7.1
     # via kwdagger
-kwconf==0.11.0
+kwconf==0.12.1
     # via
     #   aiq-magnet
+    #   aiq-magnet-evals
     #   cmd-queue
     #   kwdagger
 kwdagger==0.4.1

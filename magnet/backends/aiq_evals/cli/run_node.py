@@ -259,6 +259,9 @@ def _reschedule(out_dpath: Path, summary: dict, stale: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = RunNodeCLI.cli(argv=True if argv is None else argv, strict=True, special_options=False)
+    request_json, store_dpath = args.request, args.store_dpath
+    if request_json is None or store_dpath is None:
+        raise SystemExit('--request and --store_dpath are required')
     import asyncio
     import signal
 
@@ -281,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
         out_dpath = Path(args.out_dpath)
         out_dpath.mkdir(parents=True, exist_ok=True)
         return gate(args, out_dpath)
-    request_dict = json.loads(args.request)
+    request_dict = json.loads(request_json)
     select = normalize_selector(json.loads(args.select) if args.select else None)
     out_dpath = Path(args.out_dpath)
     out_dpath.mkdir(parents=True, exist_ok=True)
@@ -305,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
     # the engine, the adapter, or imported files may have changed since
     # preflight, and then this node's kwdagger identity is stale.
     context = ExecutionContext(
-        output_dir=Path(args.store_dpath), env=lease_env, worker_python=args.worker_python,
+        output_dir=Path(store_dpath), env=lease_env, worker_python=args.worker_python,
         timeout_seconds=args.timeout_seconds, model_endpoints=model_endpoints,
     )
     # Credentials are checked only if ensure() must execute: reuse needs none.
@@ -323,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         outcome = ensure_evaluation(
             resolved,
-            args.store_dpath,
+            store_dpath,
             worker_python=args.worker_python,
             timeout_seconds=args.timeout_seconds,
             import_source=args.import_source,

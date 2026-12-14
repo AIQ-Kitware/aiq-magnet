@@ -37,11 +37,14 @@ def main(argv=True):
         agent = kwconf.Value('oracle', help='Harbor built-in or python:module:Class')
 
     args = Config.cli(argv=argv, strict=True, special_options=False)
+    endpoint, worker_python, output = args.endpoint, args.worker_python, args.output
+    if endpoint is None or worker_python is None or output is None:
+        raise SystemExit('--endpoint, --worker_python and --output are required')
     import magnet_evals
     from magnet_evals import EvaluationRequest, ModelBinding
 
     root = Path(args.evals_root or Path(magnet_evals.__file__).resolve().parents[1])
-    binding = ModelBinding(role='primary', model=args.served_model or args.endpoint,
+    binding = ModelBinding(role='primary', model=args.served_model or endpoint,
                            provider='openai', provider_options=(
                                {'responses_api': False} if args.kind == 'verified' else {}))
     if args.kind == 'verified':
@@ -65,10 +68,10 @@ def main(argv=True):
                                     data_revision='caller-selected', models=(binding,),
                                     task_options={'agent': args.agent})
         select = {'metric': 'mean', 'score': 'reward'}
-    target = Path(args.output)
+    target = Path(output)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(yaml.safe_dump(recipe(request.to_dict(), name='swebench_' + args.kind + '_smoke',
-        endpoint=args.endpoint, worker_python=args.worker_python, select=select), sort_keys=False))
+        endpoint=endpoint, worker_python=worker_python, select=select), sort_keys=False))
     print(target)
     return 0
 

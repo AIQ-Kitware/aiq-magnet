@@ -330,7 +330,7 @@ def dataclass_to_struct(
     return struct_cls
 
 
-@ub.hash_data.register(msgspec.Struct)  # ty: ignore[unresolved-attribute]
+@ub.hash_data.register(msgspec.Struct)  # ty: ignore[missing-attribute]
 def _hash_msgspec(data: msgspec.Struct):
     """
     Dataclasses don't dispatch.
@@ -377,7 +377,7 @@ def _hash_msgspec(data: msgspec.Struct):
     # Reuse ubelt's existing machinery to recurse into values
     seq = util_hash._hashable_sequence(
         (header, items),
-        extensions=ub.hash_data.extensions,  # ty: ignore[unresolved-attribute]
+        extensions=ub.hash_data.extensions,  # ty: ignore[missing-attribute]
         types=util_hash._COMPATIBLE_HASHABLE_SEQUENCE_TYPES_DEFAULT,
     )
     prefix = b'DCLASS'

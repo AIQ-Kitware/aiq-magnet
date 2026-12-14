@@ -34,7 +34,7 @@
 set -eu
 
 WORK=${1:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/magnet-aiq-evals-real-gpu}
-EVALS_REPO=${AIQ_MAGNET_EVALS_REPO:-https://github.com/Erotemic/aiq-magnet-evals.git}
+EVALS_REPO=${AIQ_MAGNET_EVALS_REPO:-https://github.com/AIQ-Kitware/aiq-magnet-evals.git}
 OLMO_REPO=${OLMO_REPO:-https://github.com/allenai/olmo-eval.git}
 OLMO_REVISION=73ade80e24f796af55caeb8fd7b75a7f3fd607fd
 ENDPOINT=${MAGNET_REAL_GPU_ENDPOINT:-qwen2.5-7b}

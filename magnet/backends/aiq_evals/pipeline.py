@@ -334,7 +334,7 @@ class EvaluationNode(MagnetProcessNode):
         return list(dict.fromkeys(self.lease_roles().values()))
 
     @property
-    def container_runtime_env(self) -> tuple[str, ...]:  # type: ignore[override]
+    def container_runtime_env(self) -> tuple[str, ...]:  # ty: ignore[incompatible-property-override]
         """Lease variables forwarded (by name, at run time) into the container.
 
         Besides the base URL and key, ``run_node`` needs each leased alias's
@@ -357,7 +357,7 @@ class EvaluationNode(MagnetProcessNode):
         return None if source in (None, '') else os.path.abspath(str(source))
 
     @property
-    def final_algo_config(self) -> Any:
+    def final_algo_config(self) -> Any:  # ty: ignore[incompatible-property-override]
         """Algo params with the preflight-resolved identities (M3).
 
         kwdagger hashes this mapping into the node id. Inside a real
@@ -518,7 +518,7 @@ class EvaluationNode(MagnetProcessNode):
         return paths.get(str(self.primary_out_key)) if paths else None
 
     @property
-    def does_exist(self) -> bool:
+    def does_exist(self) -> bool:  # ty: ignore[incompatible-property-override]
         """Done only if the recorded run still validates and matches this node."""
         # Even an existing canonical result must pass the host catalog check.
         # Otherwise scheduling could skip the queued gate after an alias changed.

@@ -36,7 +36,7 @@ def test_recipes_ship_with_the_package():
 
 @pytest.mark.parametrize('kind', ['verified', 'pro', 'harbor'])
 def test_coding_smoke_recipe_prepares_and_compiles_without_resolution(tmp_path, monkeypatch, kind):
-    from aiq_evals_support import repo, require_magnet_evals
+    from aiq_evals_support import REPO, REQUIRED, repo, require_magnet_evals
 
     require_magnet_evals()
     from magnet.backends.aiq_evals import pipeline
@@ -51,9 +51,16 @@ def test_coding_smoke_recipe_prepares_and_compiles_without_resolution(tmp_path, 
     from magnet_evals.benchmarks.swe_bench_pro import SMOKE_TASK
 
     pins.write_text(json.dumps({SMOKE_TASK: 'sha256:' + 'a' * 64}))
-    assert main(['--kind', kind, '--endpoint', 'coding', '--worker_python', '/container-only/python',
-                 '--evals_root', str(repo()), '--output', str(path), '--task_path', str(tmp_path / 'task'),
-                 '--pro_root', str(tmp_path / 'pro'), '--image_pins', str(pins)]) == 0
+    args = ['--kind', kind, '--endpoint', 'coding', '--worker_python', '/container-only/python',
+            '--output', str(path), '--task_path', str(tmp_path / 'task'),
+            '--pro_root', str(tmp_path / 'pro'), '--image_pins', str(pins)]
+    if kind == 'verified':
+        if REPO is None:
+            if REQUIRED:
+                pytest.fail('Verified smoke recipe needs the evaluator source checkout')
+            pytest.skip('Verified smoke recipe needs the evaluator source checkout')
+        args += ['--evals_root', str(repo())]
+    assert main(args) == 0
     _, card = evaluate(path, tmp_path / 'out', dry_run=True)
     assert card.result == 'NOT_EVALUATED'
     config = yaml.safe_load(path.read_text())['kwdagger']['pipeline']['nodes']['evaluate']
@@ -66,7 +73,7 @@ def test_recipes_use_installed_example_modules(name):
     text = recipe_path(name).read_text()
     assert 'tests.' not in text  # no aiq-magnet-evals source checkout needed
     card = yaml.safe_load(text)
-    assert [link['url'] for link in card['links']] == ['https://github.com/Erotemic/aiq-magnet-evals']
+    assert [link['url'] for link in card['links']] == ['https://github.com/AIQ-Kitware/aiq-magnet-evals']
     assert card['kwdagger']['result_node'] == 'evaluate'
 
 

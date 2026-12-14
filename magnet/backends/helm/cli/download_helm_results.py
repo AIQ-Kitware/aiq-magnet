@@ -973,7 +973,7 @@ def main(argv=None, **kwargs) -> int:
 
 
 __cli__ = DownloadHelmConfig
-__cli__.main = main
+setattr(__cli__, 'main', main)
 
 if __name__ == '__main__':
     sys.exit(main(sys.argv[1:]))

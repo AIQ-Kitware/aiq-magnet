@@ -14,7 +14,7 @@ submitter:
   email: aiq-ta2@kitware.com
 links:
 - title: aiq-magnet-evals
-  url: https://github.com/Erotemic/aiq-magnet-evals
+  url: https://github.com/AIQ-Kitware/aiq-magnet-evals
   type: software
 tags:
 - example

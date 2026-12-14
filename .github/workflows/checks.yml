@@ -15,6 +15,7 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,8 +35,10 @@ jobs:
     - name: aiq-magnet-evals integration (HELM, Inspect, OLMo workers)
       shell: bash
       env:
-        AIQ_MAGNET_EVALS_REPO: https://github.com/Erotemic/aiq-magnet-evals.git
-        AIQ_MAGNET_EVALS_REV: e4cd098756464e1b90402d493b8ed8fec8ed5834
+        AIQ_MAGNET_EVALS_REPO: https://github.com/AIQ-Kitware/aiq-magnet-evals.git
+        AIQ_MAGNET_EVALS_REV: a021cad996892e84d534bd329276b72b2f8af114
+        AIQ_MAGNET_EVALS_VERSION: 0.1.0
+        INFER_STACK_REV: c95a1a4f769318afb202a879e7d2c1b01d55506b
       run: |-
         python -m pip install uv
         sudo apt-get install -y tmux

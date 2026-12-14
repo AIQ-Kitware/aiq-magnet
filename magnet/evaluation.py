@@ -1004,7 +1004,7 @@ def main(argv: Optional[List[str]] = None, **kwargs: Any) -> None:
 
 
 __cli__ = EvaluationConfig
-__cli__.main = main
+setattr(__cli__, 'main', main)
 
 if __name__ == '__main__':
     main(sys.argv[1:])

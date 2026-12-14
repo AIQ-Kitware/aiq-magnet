@@ -25,10 +25,13 @@ def main(argv=None) -> int:
     from magnet.backends.aiq_evals.pipeline import evaluation_is_valid
 
     args = CheckDoneCLI.cli(argv=True if argv is None else argv, strict=True, special_options=False)
+    fpath = args.fpath
+    if fpath is None:
+        raise SystemExit('evaluation.json path is required')
     expected = json.loads(args.expected) if args.expected else None
     if str(args.force_pending).lower() in {'true', '1', 'yes'}:
         return 1
-    return 0 if evaluation_is_valid(Path(args.fpath), expected) else 1
+    return 0 if evaluation_is_valid(Path(fpath), expected) else 1
 
 
 if __name__ == '__main__':

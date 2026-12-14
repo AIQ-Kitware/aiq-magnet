@@ -1,7 +1,7 @@
 # aiq-magnet-evals recipes (integration plan M7)
 
 These recipes obtain their evaluations through
-[aiq-magnet-evals](https://github.com/Erotemic/aiq-magnet-evals) using
+[aiq-magnet-evals](https://github.com/AIQ-Kitware/aiq-magnet-evals) using
 `magnet.backends.aiq_evals.EvaluationNode`. Each exposes `metrics.evaluate.score`
 only when its `select` names exactly one metric and the evidence is eligible.
 

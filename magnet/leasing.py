@@ -78,9 +78,6 @@ class LeaseCapability:
     derived differently.
     """
 
-    # Supplied by kwdagger.ProcessNode in concrete compositions.
-    final_config: Mapping[str, object] | None
-
     endpoint_params: tuple[str, ...] = ()
     lease_ttl: str | None = '8h'
     lease_timeout: str | int | None = 1800
@@ -107,7 +104,8 @@ class LeaseCapability:
 
     def resolve_lease_endpoints(self) -> list[str]:
         """Return non-empty endpoint aliases, deduplicated in declaration order."""
-        config = self.final_config or {}
+        # Supplied by the concrete kwdagger ProcessNode, not owned by this mixin.
+        config: Mapping[str, object] = getattr(self, 'final_config') or {}
         names: list[str] = []
         for key in self.endpoint_params:
             value = config.get(key)
