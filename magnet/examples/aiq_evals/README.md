@@ -55,13 +55,34 @@ Other roles can be leased too, e.g. an Inspect grader:
 node decides at run time, under the store's acquisition lock, whether a lease
 is needed at all: a stored result is reused without one.
 
+## Native Inspect configuration
+
+Use the development evaluator checkout that supports `inspect_config` for
+this form. Install it in the MAGNET environment using
+`python -m pip install -e /path/to/aiq-magnet-evals`. The released evaluator
+still supports the original recipes above.
+
+For the generation recipe, replace the request parameters in
+`evaluate.algo_params` with this mapping and retain the existing selector.
+
+```yaml
+data_revision: example-v1
+models:
+  - {role: primary, model: local, provider: aiq_example, revision: local-v1}
+inspect_config:
+  tasks: "python:magnet_evals.examples.inspect_tasks:generation"
+  model: aiq_example/local
+  registration_modules: [magnet_evals.examples.inspect_tasks]
+select: {metric: accuracy, scorer: match}
+```
+
 ## Identity, reuse, and dry runs
 
-`magnet evaluate_new <recipe> --dry-run` compiles the request shape and checks
-the selector and coverage policy. It resolves nothing, starts no model, and runs
-no task code. A real run first resolves every request in the node's own
-environment (host, or its container), and the resolved measurement identity
-becomes part of the kwdagger node identity.
+Ordinary scheduling and dry runs both compile from the declared request and
+check the selector and coverage policy. The generated job resolves its
+measurement identity in the worker or container when it executes. Completed
+node outputs use the scheduler's file-existence check. A new declared
+revision or an explicit refresh selects changed inputs for execution.
 
 Nodes that differ only in `select` share one native evaluation. If they run
 concurrently (for example under `--backend tmux`), one executes it and the

@@ -226,6 +226,14 @@ def test_quantization_invalidates_same_alias_measurement(tmp_path, lease, pinned
     value['models']['weights']['quantization'] = 'Q5'
     lease['catalog'].write_text(yaml.safe_dump(value))
     assert evaluate(path, out, **options)[1].result == 'VERIFIED'
+    assert len(records(out)) == 1
+    assert len(lease['calls']) == 4
+    expected = catalog_provenance({'primary': 'fixture-coding'})['primary']['digest']
+    changed = write_recipe(tmp_path, {'evaluate': evaluation_node(
+        {**algo(pinned_tasks), 'expected_serving_digests': {'primary': expected}},
+        worker=WORKER, endpoint='fixture-coding')},
+        claim='assert metrics.evaluate.score == 1.0', name='declared_q5')
+    assert evaluate(changed, out, **options)[1].result == 'VERIFIED'
     found = records(out)
     assert len(found) == 2 and all(r['action'] == 'executed' for r in found)
     assert len({r['measurement_identity']['digest'] for r in found}) == 2
@@ -249,7 +257,10 @@ def compiled_node(tmp_path, tasks, configuration=None):
 
 @pytest.mark.parametrize('change_at', ['catalog', 'lease'])
 def test_stale_serving_facts_abort_before_inference(tmp_path, lease, pinned_tasks, change_at):
-    command = compiled_node(tmp_path, pinned_tasks)
+    expected = catalog_provenance({'primary': 'fixture-coding'})['primary']['digest']
+    command = compiled_node(tmp_path, pinned_tasks, {
+        **algo(pinned_tasks), 'expected_serving_digests': {'primary': expected},
+    })
     changed = yaml.safe_load(lease['catalog'].read_text())
     changed['models']['weights']['quantization'] = 'Q5'
     if change_at == 'catalog':

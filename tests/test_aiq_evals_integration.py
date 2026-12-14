@@ -217,14 +217,15 @@ def test_reuse_selector_change_and_stale_marker(tmp_path):
 
 
 @needs_helm
-def test_non_reusable_identity_always_executes(tmp_path):
+def test_non_reusable_measurement_still_completes_its_scheduler_node(tmp_path):
     out = tmp_path / 'out'
     fpath = helm_recipe(tmp_path, algo={'data_revision': None})
     evaluate(fpath, out)
     evaluate(fpath, out)
     records = [json.loads(p.read_text()) for p in evaluations(out)]
-    assert len(records) == 2  # a nonce in the node id: never skipped as done
-    assert all(e['preflight_identity'].startswith('unresolved-') for e in records)
+    assert len(records) == 1
+    assert len(store_attempts(out)) == 1
+    assert all(e['preflight_identity'] is None for e in records)
     assert all(not e['measurement_identity']['reusable'] for e in records)
 
 
@@ -243,9 +244,7 @@ def edited_task():
 
 
 @needs_inspect
-def test_task_code_change_reruns_the_node(tmp_path):
-    # M3: kwdagger's node identity follows the resolved measurement, so editing
-    # the task file (not the recipe) schedules a new native evaluation.
+def test_task_code_change_requires_declared_revision_to_refresh_completed_node(tmp_path):
     task_file = tmp_path / 'edited_task.py'
     task_file.write_text(TASK_SOURCE.format(marker='v1'))
     algo = {
@@ -263,7 +262,9 @@ def test_task_code_change_reruns_the_node(tmp_path):
     evaluate(fpath, out)
     assert len(evaluations(out)) == 1 and len(store_attempts(out)) == 1
     task_file.write_text(TASK_SOURCE.format(marker='v2'))
-    _, card = evaluate(fpath, out)
+    evaluate(fpath, out)
+    assert len(evaluations(out)) == 1 and len(store_attempts(out)) == 1
+    _, card = evaluate(fpath, out, params={'matrix': {'evaluate.task_revision': ['v2']}})
     records = [json.loads(p.read_text()) for p in evaluations(out)]
     assert card.result == 'VERIFIED'
     assert len(records) == 2 and len(store_attempts(out)) == 2
@@ -297,60 +298,41 @@ def _node(**algo):
     return node
 
 
-def test_measurement_identity_is_computed_never_configured(monkeypatch):
-    # A recipe cannot supply it ...
-    with pytest.raises(ValueError, match='computed by preflight'):
+def test_runtime_identities_are_not_resolved_during_configuration(monkeypatch):
+    with pytest.raises(ValueError, match='runtime'):
         _node(measurement_identity='f' * 64)
-    with pytest.raises(ValueError, match='computed by preflight'):
+    with pytest.raises(ValueError, match='runtime'):
         _node(import_identity='e' * 64)
 
-    # ... and a value arriving through configuration (e.g. a matrix) is replaced.
-    node = EvaluationNode(name='evaluate', algo_params={
-        'engine': 'helm', 'task': 'simple_mcqa', 'models': [{'model': 'simple/model1', 'revision': 'r'}],
-    })
+    def forbidden(*args, **kwargs):
+        raise AssertionError('a configuration getter must not resolve native work')
+
+    monkeypatch.setattr(node_mod, 'run_preflight', forbidden)
+    node = _node()
     node.configure({'measurement_identity': 'f' * 64, 'import_identity': 'e' * 64})
-    assert node.final_algo_config['measurement_identity'] == node_mod.DRY_RUN_IDENTITY
-    assert node.final_algo_config['import_identity'] is None
-
-    calls = []
-
-    def fake_preflight(command, timeout=None):
-        calls.append(command)
-        return {'measurement_identity': {'digest': 'a' * 64, 'reusable': True, 'unknown_reasons': []},
-                'import_identity': None}
-
-    monkeypatch.setattr(node_mod, 'run_preflight', fake_preflight)
-    with preflight_scope(True):
-        assert node.final_algo_config['measurement_identity'] == 'a' * 64
-        assert node.final_algo_config['measurement_identity'] == 'a' * 64
-    assert len(calls) == 1  # memoized within one schedule
-    with preflight_scope(True):
-        node.final_algo_config
-    assert len(calls) == 2  # every schedule re-resolves
+    with preflight_scope(True):  # compatibility context does not enable execution
+        assert node.final_algo_config['measurement_identity'] is None
+        assert node.final_algo_config['import_identity'] is None
+        assert node.final_algo_config['endpoint_provenance'] is None
+        node.process_id
+        node.command
 
 
-def test_preflight_runs_through_the_node_container(monkeypatch):
-    commands = []
+def test_native_resolution_command_can_be_rendered_for_an_absent_container(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError('constructing a command must not execute it')
 
-    def fake_preflight(command, timeout=None):
-        commands.append(command)
-        return {'measurement_identity': {'digest': 'b' * 64, 'reusable': True, 'unknown_reasons': []},
-                'import_identity': None}
-
-    monkeypatch.setattr(node_mod, 'run_preflight', fake_preflight)
+    monkeypatch.setattr(node_mod, 'run_preflight', forbidden)
     node = _node()
     node.config['worker_python'] = '/opt/engine/bin/python'
     node.container_image = 'engine-image:latest'
-    with preflight_scope(True):
-        node.final_algo_config
-    (command,) = commands
-    # Same wrapper as the node's own command: resolution sees the container's
-    # engine and the container-only worker interpreter.
+    command = node.preflight_command(node.final_algo_config)
     assert command.startswith('docker run')
     assert 'engine-image:latest' in command
     assert 'magnet.backends.aiq_evals.cli.resolve_node' in command
     assert '--worker_python=/opt/engine/bin/python' in command
     assert node.command.startswith('docker run')
+
 
 
 # --- M4: evidence is recomputed from the validated run, never trusted ---------
@@ -460,8 +442,7 @@ def test_edited_evaluation_json_cannot_change_the_evidence(tmp_path):
     assert row['metrics.evaluate.score'] == 0.5 and row['metrics.evaluate.denominator'] == 4
     assert node_mod.evaluation_is_valid(fpath)
 
-    # A changed run reference or identity makes the node invalid: it is not
-    # done (and reruns), and a load reports an ineligible row, not a score.
+    # A changed run reference or identity makes the row ineligible at readout.
     other = _publish(tmp_path / 'store', 0.9, digest='d' * 64)
     for key, value in (
         ('run_path', str(other.path)),
@@ -711,7 +692,7 @@ def _set_helm_exact_match(source, value):
 
 
 @needs_helm
-def test_editing_imported_native_files_in_place_reruns_the_node(tmp_path):
+def test_editing_imported_native_files_requires_a_declared_refresh(tmp_path):
     source = _helm_native_run(tmp_path)
     _set_helm_exact_match(source, 0.25)
     out = tmp_path / 'out'
@@ -725,9 +706,12 @@ def test_editing_imported_native_files_in_place_reruns_the_node(tmp_path):
     evaluate(fpath, out)
     assert len(evaluations(out)) == 1
 
-    # Same path, edited content: new import identity -> new node -> new value.
+    # Editing content leaves the completed node available until an explicit
+    # revision requests acquisition again.
     _set_helm_exact_match(source, 0.75)
-    recipe, card = evaluate(fpath, out, )
+    evaluate(fpath, out)
+    assert len(evaluations(out)) == 1
+    recipe, _ = evaluate(fpath, out, params={'matrix': {'evaluate.data_revision': ['edited-source-v2']}})
     rows = sorted(recipe_rows(recipe), key=lambda r: r['row']['metrics.evaluate.score'])
     assert [r['row']['metrics.evaluate.score'] for r in rows] == [0.25, 0.75]
     assert rows[1]['row']['metrics.evaluate.action'] == 'imported'

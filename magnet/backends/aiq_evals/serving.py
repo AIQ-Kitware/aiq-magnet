@@ -28,7 +28,7 @@ def validate_provenance(value: dict) -> dict:
 
 
 def catalog_provenance(roles: dict[str, str]) -> dict:
-    """Read scientific facts on the scheduling host, without acquiring a lease."""
+    """Read configured scientific facts at execution time before acquiring a lease."""
     aliases = {}
     for alias in dict.fromkeys(roles.values()):
         process = subprocess.run(['infer-stack', 'catalog', 'endpoint', 'provenance', alias],
@@ -60,13 +60,37 @@ def bind_provenance(request: dict, expected: dict) -> dict:
 
 
 def verify_catalog(roles: dict, expected: dict) -> None:
-    if expected and catalog_provenance(roles) != expected:
+    if expected and not _matches_provenance(catalog_provenance(roles), expected):
         raise ValueError('catalog serving provenance changed since scheduling')
 
 
-def verify_lease(roles: dict, expected: dict, environ=None) -> None:
+def _matches_provenance(actual: dict, expected: dict) -> bool:
+    # Previously generated commands could pin the v1 envelope before it
+    # exposed the optional configured projection.
+    return actual.keys() == expected.keys() and all(
+        {key: value for key, value in actual[role].items()
+         if key != 'configured' or key in prior} == prior
+        for role, prior in expected.items()
+    )
+
+
+def verify_expected_digests(provenance: dict, expected: dict) -> None:
+    for role, digest in expected.items():
+        if (provenance.get(role) or {}).get('digest') != digest:
+            raise ValueError(f'serving provenance for role {role!r} differs from the declared digest')
+
+
+def verify_lease(roles: dict, expected: dict, environ=None) -> dict:
     if not expected:
-        return
+        return {}
+    actual = lease_provenance(roles, environ)
+    if not _matches_provenance(actual, expected):
+        raise ValueError('leased serving provenance differs from the expected configuration')
+    return actual
+
+
+def lease_provenance(roles: dict, environ=None) -> dict:
+    """Observed serving facts available only inside the executing lease."""
     environ = os.environ if environ is None else environ
     path = environ.get('INFER_STACK_ENDPOINT_DESCRIPTOR')
     if not path:
@@ -75,6 +99,9 @@ def verify_lease(roles: dict, expected: dict, environ=None) -> None:
     if descriptor.get('lease_id') != environ.get('INFER_STACK_LEASE_ID'):
         raise ValueError('endpoint descriptor belongs to a different lease')
     actual = descriptor.get('serving_provenance') or {}
+    facts = {}
     for role, alias in roles.items():
-        if alias not in actual or validate_provenance(actual[alias]) != expected.get(role):
-            raise ValueError(f'leased serving provenance for role {role!r} differs from scheduling')
+        if alias not in actual:
+            raise ValueError(f'lease supplied no serving provenance for {alias!r}')
+        facts[role] = validate_provenance(actual[alias])
+    return facts

@@ -26,19 +26,15 @@ The generated claim checks evidence eligibility. Replace it with a scientific
 claim appropriate to the experiment. These recipes run tiny smoke sets and do
 not launch Verified's 500 tasks, HARD-51, or Pro's 642 tasks.
 
-Leased nodes query configured scientific serving provenance before scheduling,
-bind its digest as the model cache token, and verify the lease's public JSON
-descriptor before inference. A catalog change also prevents reuse of an old
-queued measurement. Placement, lease IDs, endpoint URLs and credentials are
-operational. Mutable weights, images or other unresolved inputs disable reuse.
-An explicit conflicting cache token is rejected; `verify_serving_provenance:
-false` is the explicit opt-out for caller-owned identity assertions.
+Leased nodes resolve configured serving provenance at execution time.
+They bind the scientific serving digest before native store lookup and
+verify the assigned lease descriptor before inference.
 
 For outer Docker workers, mount the worker environment and its Python runtime,
 both source checkouts, task inputs, output/store directories, Docker CLI/plugins
 and `/var/run/docker.sock` at their host paths. Forward the Docker socket's
 group with `--group-add`. The public lease descriptor is mounted read-only at
-execution time. Preflight uses the same container wrapper as execution.
+execution time. Native resolution uses the same container wrapper as execution.
 
 Inspect patches can be exported from the referenced run and checked in fresh
 official grader containers using the evaluator's
