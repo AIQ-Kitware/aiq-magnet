@@ -33,6 +33,7 @@ from aiq_evals_support import (
     needs_repo,
     repo_on_worker_path,
     require_magnet_evals,
+    store_attempts,
     write_recipe,
 )
 
@@ -154,6 +155,20 @@ def test_olmo_agent_runs_inside_a_real_lease_and_reuse_takes_none(tmp_path, leas
         # Use the actual resolve_node CLI and node wrapper, without a lease.
         probe = EvaluationNode()
         probe.apply_container_settings(settings)
+        # Probe the exact native API imports before the evaluator wraps an
+        # ImportError as MissingDependencyError. Keep the original traceback
+        # (including any missing system library) visible in CI.
+        native_imports = (
+            'import olmo_eval.harness.config; '
+            'import olmo_eval.runners.asynq.runner; '
+            'import olmo_eval.common.types; '
+            'import olmo_eval.evals.tasks.common.base; '
+            'import olmo_eval.common.configs'
+        )
+        subprocess.run(
+            probe.wrap_with_container(f'{worker} -c {shlex.quote(native_imports)}'),
+            shell=True, check=True,
+        )
         from magnet.backends.aiq_evals.serving import (
             bind_provenance,
             catalog_provenance,
@@ -184,6 +199,8 @@ def test_olmo_agent_runs_inside_a_real_lease_and_reuse_takes_none(tmp_path, leas
     assert card.result == 'VERIFIED', [c.evidence_row.get('metrics.evaluate.ineligible_reasons') for c in card.cell_results]
     records = [json.loads(p.read_text()) for p in evaluations(out)]
     assert sorted(r['action'] for r in records) == ['executed', 'reused']
+    original_attempts = store_attempts(out)
+    assert len(original_attempts) == 1
     # One lease for the measurement: the second node's gate found the stored run.
     assert _leases(lease_env) == [(_leases(lease_env)[0][0], ['gpt-4o-mini'])]
     _no_secret(out)
@@ -195,8 +212,14 @@ def test_olmo_agent_runs_inside_a_real_lease_and_reuse_takes_none(tmp_path, leas
     if containerized:
         assert digest == identities[0]
 
-    # Rescheduling reuses everything: no new lease.
-    evaluate(fpath, out, **options)
+    # Rescheduling revalidates serving provenance at the gate and writes
+    # fresh node summaries. 'action' describes the latest acquisition, not
+    # the immutable run's original execution. No new attempt or lease.
+    _, again = evaluate(fpath, out, **options)
+    assert again.result == 'VERIFIED'
+    records = [json.loads(p.read_text()) for p in evaluations(out)]
+    assert len(records) == 2 and all(r['action'] == 'reused' for r in records)
+    assert store_attempts(out) == original_attempts
     assert len(_leases(lease_env)) == 1
     assert (tmp_path / 'lease-entries').read_text().splitlines() == ['entered']
 
@@ -212,8 +235,9 @@ def test_olmo_agent_runs_inside_a_real_lease_and_reuse_takes_none(tmp_path, leas
     _, moved_card = evaluate(moved, out, **options)
     assert moved_card.result == 'VERIFIED'
     records = [json.loads(p.read_text()) for p in evaluations(out)]
-    assert len(records) == 3 and sorted(r['action'] for r in records) == ['executed', 'reused', 'reused']
-    assert len({r['measurement_identity']['digest'] for r in records}) == 1
+    assert len(records) == 3 and all(r['action'] == 'reused' for r in records)
+    assert {r['measurement_identity']['digest'] for r in records} == {digest}
+    assert store_attempts(out) == original_attempts
     assert len(_leases(lease_env)) == 1
     assert (tmp_path / 'lease-entries').read_text().splitlines() == ['entered']
 

@@ -78,19 +78,27 @@ retry uv pip install -q --python "$WORK/inspect-openai/bin/python" \
   -c "$EVALS/dev/environments/phase1/inspect-py311-constraints.txt" "${INSPECT_INSTALL[@]}" openai
 
 # OLMo Eval worker: isolated checkout synced from its upstream lock.
+# This worker also runs in a minimal Ubuntu container. Use a portable
+# uv-managed Python rather than the GitHub runner's system-linked interpreter.
 OLMO=$WORK/olmo-eval
 [ -d "$OLMO/.git" ] || retry git clone -q "$OLMO_REPO" "$OLMO"
 git -C "$OLMO" checkout -q "$OLMO_REV"
-(cd "$OLMO" && retry uv sync -q --frozen --no-default-groups --extra litellm --extra agents --python 3.12)
+(cd "$OLMO" && retry uv sync -q --frozen --no-default-groups --extra litellm --extra agents --managed-python --python 3.12)
 
 # A MAGNET environment on a uv-managed Python, usable inside ubuntu:24.04.
 uv venv -q --python 3.13 --python-preference only-managed "$WORK/magnet-container"
 retry uv pip install -q --python "$WORK/magnet-container/bin/python" \
   "${EVALS_INSTALL[@]}" -e ./packages/aiq-magnet-theory -e '.[tests,aiq-magnet-evals]'
 retry docker pull -q ubuntu:24.04
+# Extend the pinned evaluator image with the native scoring runtime's
+# OpenMP library. Keep the upstream git/provenance setup intact.
+{
+  cat "$EVALS/dev/environments/worker-container.Dockerfile"
+  printf '\nRUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*\n'
+} > "$WORK/worker-container.Dockerfile"
 retry docker build -q --build-arg BASE_IMAGE=ubuntu:24.04 \
   --iidfile "$WORK/worker-container.iid" \
-  -f "$EVALS/dev/environments/worker-container.Dockerfile" "$EVALS/dev/environments"
+  -f "$WORK/worker-container.Dockerfile" "$EVALS/dev/environments"
 
 MAGNET_REQUIRE_AIQ_EVALS=1 \
 MAGNET_TEST_DOCKER=1 \
