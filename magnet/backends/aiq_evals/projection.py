@@ -1,11 +1,14 @@
-"""MAGNET evidence projection over an ``magnet_evals`` run (plan M4/M5).
+"""MAGNET evidence projection over a ``magnet_evals`` run (plan M4/M5).
+
+Here, *projection* means taking the selected metric and its context from a
+normalized run and exposing them as fields a MAGNET claim can read.
 
 An ``aiq-magnet-evals`` run is a record of what a native engine did, and it may hold
 many result records: several Inspect logs, an OLMo suite, HELM
 split/perturbation variants. MAGNET turns one run into **one** evidence view
 and one flat kwdagger row:
 
-* a *selector* names exactly one claim-facing metric; unset keys are
+* a *selector* names exactly one claim-facing metric; omitted keys are
   wildcards. Zero or several matches are reported, never averaged;
 * the *eligibility policy* is MAGNET's judgment and never alters the run;
 * ``score`` is exposed only when the selection is unambiguous and eligible,
