@@ -829,7 +829,7 @@ class NewEvaluationRecipe(EvaluationCard):
             self._run_hash_cached = f'{self._recipe_hash}_{timestamp}'
         return self._run_hash_cached
 
-    def evaluate(  # ty: ignore[invalid-method-override]
+    def evaluate(  # ty: ignore[incompatible-method-override]
         self,
         verbose: bool = False,
         provenance: ProvenanceInput = None,

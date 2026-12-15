@@ -18,7 +18,8 @@ pip install aiq-magnet-theory           # dependency-free theory decorators only
 pip install aiq-magnet              # cards, claims, theory, kwdagger, containers
 pip install 'aiq-magnet[helm]'      # + HELM output loaders, predictors, materialize, demo data (crfm-helm, torch)
 pip install 'aiq-magnet[leasing]'   # + infer-stack, for --per_node_leasing
-pip install 'aiq-magnet[optional]'  # helm + leasing
+pip install 'aiq-magnet[aiq-magnet-evals]'  # evaluation runtime (native engines separate)
+pip install 'aiq-magnet[optional]'  # helm + leasing + evaluation runtime
 pip install 'aiq-magnet[all]'       # everything, plus the test tools
 ```
 

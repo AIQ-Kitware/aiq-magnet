@@ -28,7 +28,7 @@ joblib==1.5.3
     # via aiq-magnet
 kwarray==0.7.1
     # via kwdagger
-kwconf==0.11.0
+kwconf==0.12.1
     # via
     #   aiq-magnet
     #   cmd-queue

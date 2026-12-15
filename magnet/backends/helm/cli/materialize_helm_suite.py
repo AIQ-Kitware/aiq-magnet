@@ -27,7 +27,7 @@ import os
 import shutil
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict, cast
+from typing import TYPE_CHECKING, TypedDict
 
 import kwconf
 import ubelt as ub
@@ -234,10 +234,7 @@ def materialize_suite(
 def main(
     argv: bool | list[str] | None = None, **kwargs: object
 ) -> int:
-    config = cast(
-        MaterializeHelmSuiteConfig,
-        MaterializeHelmSuiteConfig.cli(argv=argv, data=kwargs, strict=True),
-    )
+    config = MaterializeHelmSuiteConfig.cli(argv=argv, data=kwargs, strict=True)
     materialize_suite(config)
     return 0
 

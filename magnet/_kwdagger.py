@@ -307,6 +307,7 @@ class KWDaggerProcessor:
             run=not dry_run,
             **schedule_options,
         )
+        # Scheduling renders declared work. Native resolution belongs to jobs.
         self.request_dag, self.queue = build_schedule(kwd_config)
 
     def _coerce_aggregate_pipeline(self) -> Any:
@@ -351,6 +352,14 @@ class KWDaggerProcessor:
         from kwdagger.aggregate_loader import build_tables
 
         pipeline = self._coerce_aggregate_pipeline()
+        if any(
+            getattr(node, 'cache_result_rows', True) is False
+            for node in pipeline.node_dict.values()
+        ):
+            # Rows derived from nodes that revalidate their inputs on every load
+            # (aiq-magnet-evals EvaluationNode) must not come from kwdagger's
+            # mtime-keyed row cache.
+            cache_resolved_results = False
         tables_by_node = build_tables(
             self.root_dpath,
             pipeline,

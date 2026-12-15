@@ -191,7 +191,11 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+aiq-magnet-evals = [
+    { name = "aiq-magnet-evals" },
+]
 all = [
+    { name = "aiq-magnet-evals" },
     { name = "coverage" },
     { name = "crfm-helm" },
     { name = "gcsfs" },
@@ -221,6 +225,7 @@ leasing = [
     { name = "infer-stack" },
 ]
 optional = [
+    { name = "aiq-magnet-evals" },
     { name = "crfm-helm" },
     { name = "gcsfs" },
     { name = "infer-stack" },
@@ -235,10 +240,12 @@ tests = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiq-magnet", extras = ["aiq-magnet-evals"], marker = "extra == 'optional'" },
     { name = "aiq-magnet", extras = ["helm"], marker = "extra == 'optional'" },
     { name = "aiq-magnet", extras = ["leasing"], marker = "extra == 'optional'" },
     { name = "aiq-magnet", extras = ["optional"], marker = "extra == 'all'" },
     { name = "aiq-magnet", extras = ["tests"], marker = "extra == 'all'" },
+    { name = "aiq-magnet-evals", marker = "extra == 'aiq-magnet-evals'", specifier = ">=0.1.0,<0.2" },
     { name = "aiq-magnet-theory", editable = "packages/aiq-magnet-theory" },
     { name = "coverage", marker = "extra == 'tests'", specifier = ">=7.3" },
     { name = "crfm-helm", marker = "extra == 'helm'", specifier = ">=0.5.8" },
@@ -275,7 +282,19 @@ requires-dist = [
     { name = "ubelt", specifier = ">=1.3.8" },
     { name = "xdoctest", marker = "extra == 'tests'", specifier = ">=1.2" },
 ]
-provides-extras = ["all", "docs", "helm", "leasing", "optional", "tests"]
+provides-extras = ["all", "docs", "helm", "aiq-magnet-evals", "leasing", "optional", "tests"]
+
+[[package]]
+name = "aiq-magnet-evals"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "kwconf" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a8/55/4efd7e6a313877b877fa0a9121200cd04ecba1527faa86c62977743cfe43/aiq_magnet_evals-0.1.0.tar.gz", hash = "sha256:716db860f3473717ae841796dad2d44d748f4612a86fb78c59cda288645bbba3", size = 161555, upload-time = "2026-12-14T21:02:07.851Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/df/54/0d54377159b443efcac83fc2b2e3066061a310cbec7644f0c47426c2b140/aiq_magnet_evals-0.1.0-py3-none-any.whl", hash = "sha256:c173c52a19b0113f06db4905e827f97d6666e2f22db959a6f58ffab9a36364c0", size = 142843, upload-time = "2026-12-14T21:02:06.688Z" },
+]
 
 [[package]]
 name = "aiq-magnet-theory"
@@ -1505,11 +1524,11 @@ wheels = [
 
 [[package]]
 name = "kwconf"
-version = "0.11.0"
+version = "0.12.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c6/77/20ce9cf65bc20e769db9a506e72e291f7a38ee766393110858a15e93ea1b/kwconf-0.11.0.tar.gz", hash = "sha256:cd8e9192a3c0e54750368980f9bf6b02676f75b76ac3830b656e977cc55f988f", size = 172077, upload-time = "2026-08-07T15:25:34.385Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/3c/7f709d27400fd5963c1baf4d24b3a7c447fcef1930a9e67860d0b593d4a3/kwconf-0.12.1.tar.gz", hash = "sha256:afee60757d9ce1a64fa42015631ac9e1c6eaaff45eeb064877d1c8d54e18f9bb", size = 217856, upload-time = "2026-12-01T21:49:29.784Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fa/7a/4b4a1c503cc621eb2256e5d18385ccfb546f536008cdb4db0189426f5e77/kwconf-0.11.0-py3-none-any.whl", hash = "sha256:4691afdf7173ca0d42302a2cf17910917ac3bd02729e0b2f2cb2aa1e3b2ee18b", size = 110488, upload-time = "2026-08-07T15:25:32.964Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/34/56d133e563d1928b75280aeb60684e1b0c73ca23390d2ea029be9357bbd7/kwconf-0.12.1-py3-none-any.whl", hash = "sha256:abcb39fb3f7841c4486fe6461cdf23a36261f78ee536129a9aae550ba89627a8", size = 138065, upload-time = "2026-12-01T21:49:28.302Z" },
 ]
 
 [[package]]
