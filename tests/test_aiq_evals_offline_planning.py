@@ -65,15 +65,17 @@ def test_evaluation_schedule_is_offline_even_when_not_a_dry_run(
         container_settings=ContainerSettings(image='target-only/native:latest')
             if containerized else ContainerSettings(),
     )
-    assert executions == [processor.queue]
-    assert len(processor.request_dag.nodes) == 2
-    for node in processor.request_dag.nodes.values():
+    dag, queue = processor.request_dag, processor.queue
+    assert dag is not None and queue is not None
+    assert executions == [queue]
+    assert len(dag.nodes) == 2
+    for node in dag.nodes.values():
         assert node.final_algo_config['measurement_identity'] is None
         assert node.final_algo_config['endpoint_provenance'] is None
         assert '/target-only/native/bin/python' in node.command
         assert 'runtime_request_file' in node.command
         assert 'infer-stack run' in node.command
-    processor.queue.write()
+    queue.write()
 
 
 @pytest.mark.parametrize('skip_existing', [False, True])
@@ -134,13 +136,15 @@ def test_completed_evaluation_uses_only_file_existence(tmp_path, monkeypatch, sk
     processor = KWDaggerProcessor(config, tmp_path / 'out')
     processor.schedule(backend='tmux', tmux_workers=1, dry_run=False,
                        skip_existing=skip_existing, lease_settings=LeaseSettings(enabled=True))
-    (node,) = processor.request_dag.nodes.values()
+    dag, queue = processor.request_dag, processor.queue
+    assert dag is not None and queue is not None
+    (node,) = dag.nodes.values()
     assert node.does_exist
     import shlex
 
     assert shlex.split(node.test_is_computed_command()) == ['test', '-e', str(result)]
     assert result.stat().st_mtime_ns == stat.st_mtime_ns
-    jobs = [job for job in processor.queue.jobs if job.name.startswith('evaluate_id_')]
+    jobs = [job for job in queue.jobs if job.name.startswith('evaluate_id_')]
     assert len(jobs) == (0 if skip_existing else 1)
     if jobs:
         assert 'check_done' not in jobs[0].command

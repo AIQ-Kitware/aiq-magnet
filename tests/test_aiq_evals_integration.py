@@ -195,25 +195,39 @@ def test_reuse_selector_change_and_stale_marker(tmp_path):
     fpath = helm_recipe(tmp_path)
     recipe, _ = evaluate(fpath, out)
     assert len(evaluations(out)) == 1 and len(store_attempts(out)) == 1
+    (marker,) = evaluations(out)
 
-    # Same request: kwdagger skips the node (it still validates as done).
+    # Same request: the existing output is enough for kwdagger to skip the node.
     evaluate(fpath, out)
     assert len(evaluations(out)) == 1 and len(store_attempts(out)) == 1
 
     # A different evidence selector reruns the node, not the native evaluation.
-    evaluate(helm_recipe(tmp_path, select={'metric': 'quasi_exact_match', 'group': 'test', 'score': None}), out)
+    alternate = helm_recipe(
+        tmp_path, name='alternate_selector',
+        select={'metric': 'quasi_exact_match', 'group': 'test', 'score': None},
+    )
+    evaluate(alternate, out)
     records = [json.loads(p.read_text()) for p in evaluations(out)]
     assert len(records) == 2
     assert sorted(e['action'] for e in records) == ['executed', 'reused']
     assert len({e['measurement_identity']['digest'] for e in records}) == 1
     assert len(store_attempts(out)) == 1
 
-    # A stale marker cannot hide a broken run: tamper with the canonical run.
+    # Readout detects corruption while scheduling still sees completed nodes.
     run_path = Path(records[0]['run_path'])
     (run_path / 'native' / 'injected.txt').write_text('tamper\n')
     evaluate(fpath, out)
+    assert len(store_attempts(out)) == 1
+    rows = recipe_rows(recipe)
+    assert len(rows) == 2
+    assert all(not row['row']['metrics.evaluate.eligible'] for row in rows)
+
+    # Removing the selected scheduler output explicitly requests acquisition.
+    marker.unlink()
+    evaluate(fpath, out)
     assert len(store_attempts(out)) == 2
-    assert len(recipe_rows(recipe)) == 2
+    row = next(row['row'] for row in recipe_rows(recipe) if Path(row['artifact']) == marker)
+    assert row['metrics.evaluate.eligible']
 
 
 @needs_helm

@@ -337,12 +337,14 @@ def main(argv: list[str] | None = None) -> int:
         out_dpath = Path(args.out_dpath)
         out_dpath.mkdir(parents=True, exist_ok=True)
         return gate(args, out_dpath)
-    declared_request = json.loads(args.request)
+    declared_request = json.loads(request_json)
+    effective_request = declared_request
     if args.runtime_request_file:
         runtime = json.loads(Path(args.runtime_request_file).read_text())
         declared_request = runtime['declared_request']
+        effective_request = runtime['request']
         _apply_runtime_request(args, runtime)
-    request_dict = EvaluationRequest.from_dict(json.loads(args.request)).to_dict()
+    request_dict = EvaluationRequest.from_dict(effective_request).to_dict()
     select = normalize_selector(json.loads(args.select) if args.select else None)
     out_dpath = Path(args.out_dpath)
     out_dpath.mkdir(parents=True, exist_ok=True)

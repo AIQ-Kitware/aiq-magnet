@@ -212,13 +212,12 @@ def test_olmo_agent_runs_inside_a_real_lease_and_reuse_takes_none(tmp_path, leas
     if containerized:
         assert digest == identities[0]
 
-    # Rescheduling revalidates serving provenance at the gate and writes
-    # fresh node summaries. 'action' describes the latest acquisition, not
-    # the immutable run's original execution. No new attempt or lease.
+    # Completed outputs preserve their summaries and need no new attempts or leases.
+    original_records = records
     _, again = evaluate(fpath, out, **options)
     assert again.result == 'VERIFIED'
     records = [json.loads(p.read_text()) for p in evaluations(out)]
-    assert len(records) == 2 and all(r['action'] == 'reused' for r in records)
+    assert records == original_records
     assert store_attempts(out) == original_attempts
     assert len(_leases(lease_env)) == 1
     assert (tmp_path / 'lease-entries').read_text().splitlines() == ['entered']
@@ -235,7 +234,7 @@ def test_olmo_agent_runs_inside_a_real_lease_and_reuse_takes_none(tmp_path, leas
     _, moved_card = evaluate(moved, out, **options)
     assert moved_card.result == 'VERIFIED'
     records = [json.loads(p.read_text()) for p in evaluations(out)]
-    assert len(records) == 3 and all(r['action'] == 'reused' for r in records)
+    assert sorted(r['action'] for r in records) == ['executed', 'reused', 'reused']
     assert {r['measurement_identity']['digest'] for r in records} == {digest}
     assert store_attempts(out) == original_attempts
     assert len(_leases(lease_env)) == 1

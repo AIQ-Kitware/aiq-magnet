@@ -215,6 +215,7 @@ skip_autogen = [
 # tmux, and Docker, with MAGNET_REQUIRE_AIQ_EVALS=1 so nothing passes by
 # skipping. The normal optional tests install the published evaluator; this
 # job also needs its matching source checkout for fixtures and constraints.
+# The native Inspect test runs separately against a pinned development revision.
 # Normal development can test local checkouts with AIQ_MAGNET_EVALS_DIR.
 [tool.xcookie.ci_source_checks.aiq-magnet-evals]
 name = "aiq-magnet-evals integration (HELM, Inspect, OLMo workers)"
@@ -226,4 +227,5 @@ commands = ["dev/ci/aiq_evals_integration.sh"]
 AIQ_MAGNET_EVALS_REPO = "https://github.com/AIQ-Kitware/aiq-magnet-evals.git"
 AIQ_MAGNET_EVALS_REV = "a021cad996892e84d534bd329276b72b2f8af114"
 AIQ_MAGNET_EVALS_VERSION = "0.1.0"
-INFER_STACK_REV = "c95a1a4f769318afb202a879e7d2c1b01d55506b"
+AIQ_MAGNET_EVALS_NATIVE_REV = "9e607291c18e77d99a92149bd743699d643a7b33"
+INFER_STACK_REV = "4ab5ae05fa50cc7e62936aaae2e02d92f01e26d1"

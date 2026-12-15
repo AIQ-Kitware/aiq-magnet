@@ -12,6 +12,7 @@
 # Usage (repository root): dev/ci/aiq_evals_integration.sh [WORK_DIR]
 #   AIQ_MAGNET_EVALS_REPO / AIQ_MAGNET_EVALS_REV select the evaluator revision;
 #   AIQ_MAGNET_EVALS_VERSION selects the PyPI release matching that revision.
+#   AIQ_MAGNET_EVALS_NATIVE_REV pins the evaluator source for the native Inspect test.
 #   AIQ_MAGNET_EVALS_DIR uses an existing checkout and installs it editable.
 set -euo pipefail
 WORK=${1:-${RUNNER_TEMP:-/tmp}/magnet-aiq-evals}
@@ -100,16 +101,39 @@ retry docker build -q --build-arg BASE_IMAGE=ubuntu:24.04 \
   --iidfile "$WORK/worker-container.iid" \
   -f "$WORK/worker-container.Dockerfile" "$EVALS/dev/environments"
 
-MAGNET_REQUIRE_AIQ_EVALS=1 \
-MAGNET_TEST_DOCKER=1 \
-MAGNET_TEST_CONTAINER_VENV="$WORK/magnet-container" \
-MAGNET_TEST_CONTAINER_IMAGE="$(cat "$WORK/worker-container.iid")" \
-AIQ_EVALS_REPO="$EVALS" \
-AIQ_EVALS_HELM_PYTHON="$WORK/magnet/bin/python" \
-AIQ_EVALS_INSPECT_PYTHON="$WORK/inspect/bin/python" \
-AIQ_EVALS_INSPECT_OPENAI_PYTHON="$WORK/inspect-openai/bin/python" \
-AIQ_EVALS_OLMO_PYTHON="$OLMO/.venv/bin/python" \
-PATH="$WORK/magnet/bin:$PATH" \
-  "$WORK/magnet/bin/python" -m pytest -q -p no:cacheprovider \
+run_integration_tests() {
+  MAGNET_REQUIRE_AIQ_EVALS=1 \
+  MAGNET_TEST_DOCKER=1 \
+  MAGNET_TEST_CONTAINER_VENV="$WORK/magnet-container" \
+  MAGNET_TEST_CONTAINER_IMAGE="$(cat "$WORK/worker-container.iid")" \
+  AIQ_EVALS_REPO="$EVALS" \
+  AIQ_EVALS_HELM_PYTHON="$WORK/magnet/bin/python" \
+  AIQ_EVALS_INSPECT_PYTHON="$WORK/inspect/bin/python" \
+  AIQ_EVALS_INSPECT_OPENAI_PYTHON="$WORK/inspect-openai/bin/python" \
+  AIQ_EVALS_OLMO_PYTHON="$OLMO/.venv/bin/python" \
+  PATH="$WORK/magnet/bin:$PATH" \
+    "$WORK/magnet/bin/python" -m pytest -q -p no:cacheprovider "$@"
+}
+
+run_integration_tests \
     tests/test_aiq_evals_integration.py tests/test_aiq_evals_examples.py \
-    tests/test_aiq_evals_container.py tests/test_aiq_evals_lease.py
+    tests/test_aiq_evals_container.py tests/test_aiq_evals_lease.py \
+    tests/test_aiq_evals_offline_planning.py
+
+# Keep the preceding compatibility tests on the released evaluator. The
+# native Inspect slice uses the pinned source with the same worker environment.
+NATIVE_EVALS="$EVALS"
+if [ -z "${AIQ_MAGNET_EVALS_DIR:-}" ]; then
+  NATIVE_REV=${AIQ_MAGNET_EVALS_NATIVE_REV:?set AIQ_MAGNET_EVALS_NATIVE_REV to a revision with native Inspect requests}
+  NATIVE_EVALS="$WORK/aiq-magnet-evals-native"
+  if ! git -C "$EVALS" cat-file -e "$NATIVE_REV^{commit}"; then
+    retry git -C "$EVALS" fetch -q "$EVALS_REPO" "$NATIVE_REV"
+  fi
+  if [ -e "$NATIVE_EVALS/.git" ]; then
+    git -C "$NATIVE_EVALS" checkout -q --detach "$NATIVE_REV"
+  else
+    git -C "$EVALS" worktree add -q --detach "$(realpath "$NATIVE_EVALS")" "$NATIVE_REV"
+  fi
+fi
+PYTHONPATH="$NATIVE_EVALS${PYTHONPATH:+:$PYTHONPATH}" \
+  run_integration_tests tests/test_aiq_evals_native_inspect.py

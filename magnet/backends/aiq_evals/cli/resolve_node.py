@@ -62,20 +62,20 @@ def resolve(request_dict: dict, worker_python: str | None, import_source: str | 
 
 def main(argv: list[str] | None = None) -> int:
     args = ResolveNodeCLI.cli(argv=True if argv is None else argv, strict=True, special_options=False)
-    request = args.request
-    if request is None:
+    request_json = args.request
+    if request_json is None:
         print('--request is required', file=sys.stderr)
         return 1
     try:
         request = (json.loads(Path(args.runtime_request_file).read_text())['request']
-                   if args.runtime_request_file else json.loads(args.request))
+                   if args.runtime_request_file else json.loads(request_json))
         payload = resolve(
             request,
             args.worker_python or None,
             args.import_source or None,
             bool(args.allow_external_symlinks),
         )
-    except Exception as ex:  # reported to the scheduling process, which fails loudly
+    except Exception as ex:  # the executing acquisition gate reports the failure
         print(f'{type(ex).__name__}: {ex}', file=sys.stderr)
         return 1
     print(json.dumps(payload, sort_keys=True))
