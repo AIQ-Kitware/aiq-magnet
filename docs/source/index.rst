@@ -20,6 +20,7 @@ Welcome to aiq_magnet's documentation!
    auto/modules
    manual/theory_links
    manual/evaluation_architecture
+   manual/result_bundles
 
 
 Indices and tables
