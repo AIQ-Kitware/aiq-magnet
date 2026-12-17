@@ -351,7 +351,8 @@ def test_native_resolution_command_can_be_rendered_for_an_absent_container(monke
 
 # --- M4: evidence is recomputed from the validated run, never trusted ---------
 
-def _publish(store_root, value, *, task='t', digest='c' * 64, other=None, coverage='complete'):
+def _publish(store_root, value, *, task='t', digest='c' * 64, other=None,
+             coverage='complete', native_dir=None):
     from magnet_evals.artifacts import publish_run
     from magnet_evals.contracts import (
         CoverageFacts,
@@ -378,7 +379,8 @@ def _publish(store_root, value, *, task='t', digest='c' * 64, other=None, covera
                      coverage=CoverageFacts(status=coverage, expected=4, processed=4 if coverage == 'complete' else 3)),
     ))
     path = ResultStore(store_root).run_path(digest)
-    return publish_run(path, resolved=resolved, result=result, context=ExecutionContext(output_dir=path))
+    return publish_run(path, resolved=resolved, result=result,
+                       context=ExecutionContext(output_dir=path), native_dir=native_dir)
 
 
 def _schedule(node_dir, run, *, select=None, policy='complete', store=None, import_identity=None, request=None):
@@ -574,6 +576,65 @@ def test_comparison_rows_follow_the_scheduled_inputs(tmp_path):
     # Without a scheduling record nothing is comparable.
     (node_dir / 'invoke.sh').unlink()
     assert dict(compare.load_kwdagger_result(node, node_dir))['metrics.evaluate.comparable'] is False
+
+
+def test_saved_comparison_exports_measurement_once_and_survives_relocation(tmp_path):
+    from magnet.backends.aiq_evals.cli.compare import compare
+    from magnet.results import (
+        export_result_bundle,
+        load_result_bundle,
+        render_result,
+        verify_result_bundle,
+    )
+
+    original = tmp_path / 'original'
+    native = original / 'native.json'
+    original.mkdir()
+    native.write_bytes(b'{"raw": true}\n')
+    run = _publish(original / 'store', 0.25, other=0.75, native_dir=native)
+    left = _evaluation_json(original / 'left', run, select={'metric': 'acc'})
+    right = _evaluation_json(original / 'right', run, select={'metric': 'other'})
+    comparison = compare(str(left), str(right), 'Same items and accuracy scale')
+    assert comparison['difference'] == 0.5
+    flat = {key: comparison[key] for key in ('mapping', 'comparable', 'difference')}
+    for side in ('left', 'right'):
+        flat.update({f'{side}.{key}': value for key, value in comparison[side].items()})
+    output = original / 'comparison.json'
+    # A stale comparison output points outside the saved claim's actual inputs.
+    comparison['right']['fpath'] = str(original / 'unrelated.json')
+    output.write_text(json.dumps(comparison))
+    record = original / 'record'
+    verdict = record / 'results' / 'compare_id_123' / 'verdict.json'
+    verdict.parent.mkdir(parents=True)
+    (record / 'card.yaml').write_text('kwdagger: {result_node: compare}\n')
+    (record / 'verdict.json').write_text('{"claims": ["compare_id_123"]}')
+    verdict.write_text(json.dumps({
+        'artifact': str(output),
+        'evidence': {f'metrics.compare.{key}': value for key, value in flat.items()},
+    }))
+
+    exported = export_result_bundle(record, tmp_path / 'export', supporting='terminal')
+    moved = tmp_path / 'moved'
+    exported.rename(moved)
+    shutil.rmtree(original)
+    again = export_result_bundle(moved, tmp_path / 'again', supporting='terminal')
+    saved = load_result_bundle(again)
+    assert verify_result_bundle(again)['valid']
+    assert len(saved.manifest['measurement_bundles']) == 1
+    assert {row['source'] for row in saved.manifest['artifacts']} == set(map(str, (output, left, right)))
+    for side in (left, right):
+        receipt = json.loads(saved.artifact_path(str(side)).read_text())
+        measurement = magnet_evals.load_run(saved.artifact_path(receipt['run_path']))
+        assert measurement.resolved.identity == run.resolved.identity
+        native_file = measurement.path / 'native' / native.name
+        assert native_file.read_bytes() == b'{"raw": true}\n'
+    report = render_result(saved)
+    assert 'Same items and accuracy scale' in report
+    assert '| Metric | acc | other |' in report
+    assert '| Value | 0.25 | 0.75 |' in report
+    assert '**Difference (right minus left):** 0.5' in report
+    native_file.write_bytes(b'different')
+    assert not verify_result_bundle(again)['valid']
 
 
 def test_preflight_is_bounded_and_kills_its_process_group(tmp_path):

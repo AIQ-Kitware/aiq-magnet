@@ -24,6 +24,11 @@ neither original paths, logs nor caches. They show declared metrics, terminal-no
 measurements and nested records. Claim records retain qualified evidence and
 consumed fields; flattened ancestor fields do not preserve every producer
 instance. Export supporting artifacts for refitting or deeper audits.
+When the result node compares two evaluations, Markdown and text show the
+selected tasks, metric names and values side by side, along with the declared
+mapping and the saved difference (right minus left). An ineligible comparison
+shows the recorded reasons where available. JSON exposes the saved evidence
+fields directly.
 
 Recover a readout
 -----------------
@@ -62,13 +67,23 @@ exports need no DAG copy. Optional export arguments:
 
 Available ``job_config.json`` files accompany supporting outputs. Missing optional
 files are listed without changing the verdict; omitted logs do not imply an
-incomplete bundle. Exports neither scan entire caches nor copy serving settings.
+incomplete bundle. Exports follow recorded artifact references without scanning
+entire caches.
 Recorded readout-time hashes reject changed supporting outputs/configurations;
 older bundles without hashes remain usable.
 
+Supporting exports of MAGNET Evals node receipts also include each referenced
+measurement bundle once, with its evaluator metadata and manifest-listed native
+files. A terminal comparison includes the input receipts identified in the
+saved claim evidence, even with ``--supporting=terminal``. Export checks that the
+copied measurement matches its receipt and requires the base MAGNET Evals
+package for that check. The evaluator runtimes are unnecessary.
+
 Absolute source paths remain provenance. Portable manifest locations, resolved by
 ``ResultBundle.artifact_path(original_path)``, survive relocation and original-file
-deletion; portable bundles can be re-exported. ``verify`` checks included bytes
+deletion. Use the receipt's ``run_path`` with this method to obtain the portable
+directory for ``magnet_evals.load_run``. Portable bundles can be re-exported.
+``verify`` checks included bytes
 and required claim references, returning nonzero on errors. Hashes establish
 integrity relative to the manifest, not scientific validity or manifest authenticity.
 
