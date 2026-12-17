@@ -78,9 +78,10 @@ across experiments is an explicit analysis operation.
 experiment-level saved-result discovery and readout, Markdown, text and JSON
 reports, portable supporting artifacts, integrity checks and invocation
 provenance. Its ``magnet results list/show/export/verify`` commands and
-``ResultBundle.artifact_path`` are the integration point for carrying
-measurement bundles as supporting artifacts. This reporting work is on
-``dev/native-result-bundles-main``. Its integration is deferred.
+``ResultBundle.artifact_path`` now support saved comparisons and portable
+measurement bundles. The experiment report presents the selected metrics,
+declared mapping and eligibility from saved claim evidence. Supporting
+exports carry the referenced evaluator bundles with their native bytes intact.
 
 Future evaluation-level formatters should consume saved measurement bundles
 without executing a job or altering the canonical bytes. Native artifact
@@ -97,8 +98,8 @@ The first slice connects offline scheduling, one native Inspect request
 path, serving evidence, and compatibility with existing request and result
 formats. Follow with HELM-native configuration and additional per-role
 settings backed by native fixtures. Expand common facts and item semantics
-when concrete analyses need them. Integrate experiment reporting separately
-and evaluate optional conversions against named consumer requirements.
+when concrete analyses need them. Evaluate optional conversions against named
+consumer requirements.
 
 The integration check uses Inspect 0.3.272 and its deterministic task with
 two Infer Stack null-backend leases. It reads distinct KV-cache settings

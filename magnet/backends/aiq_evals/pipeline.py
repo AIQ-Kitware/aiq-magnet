@@ -490,12 +490,15 @@ class InvalidEvaluation(ValueError):
     """An ``evaluation.json`` no longer matches the run it references."""
 
 
-def validated_run(fpath: str | os.PathLike[str]) -> tuple[dict[str, Any], Any]:
+def validated_run(
+    fpath: str | os.PathLike[str], *, run_path: str | os.PathLike[str] | None = None
+) -> tuple[dict[str, Any], Any]:
     """Load ``evaluation.json`` and the run it references, or raise.
 
     The run must load with full checksum verification, be complete and
     succeeded, and match every identity the node recorded: measurement,
-    normalized artifact, and (for imports) native content.
+    normalized artifact, and (for imports) native content. A portable export
+    can supply the relocated run directory explicitly.
     """
     from magnet_evals import load_run
 
@@ -507,9 +510,17 @@ def validated_run(fpath: str | os.PathLike[str]) -> tuple[dict[str, Any], Any]:
     if summary.get('schema') != EVALUATION_SCHEMA:
         raise InvalidEvaluation(f'{fpath} has schema {summary.get("schema")!r}; expected {EVALUATION_SCHEMA}')
     try:
-        run = load_run(summary['run_path'])
+        run = load_run(summary['run_path'] if run_path is None else Path(run_path))
     except Exception as ex:
         raise InvalidEvaluation(f'referenced run does not validate: {ex}') from ex
+    validate_run_summary(summary, run)
+    return summary, run
+
+
+def validate_run_summary(summary: dict[str, Any], run: Any) -> None:
+    """Check that a node receipt describes this already validated run."""
+    if summary.get('schema') != EVALUATION_SCHEMA:
+        raise InvalidEvaluation(f'unexpected evaluation schema {summary.get("schema")!r}')
     if not (run.complete and run.result.status == 'succeeded'):
         raise InvalidEvaluation('referenced run is not a complete, succeeded run')
     if run.resolved.identity.digest != summary['measurement_identity']['digest']:
@@ -518,7 +529,6 @@ def validated_run(fpath: str | os.PathLike[str]) -> tuple[dict[str, Any], Any]:
         raise InvalidEvaluation('referenced run has a different normalized artifact identity')
     if summary.get('import_identity') and run.manifest.get('native_artifact_identity') != summary['import_identity']:
         raise InvalidEvaluation('referenced run holds different imported native content')
-    return summary, run
 
 
 def evaluation_is_valid(fpath: Path, expected: dict[str, Any] | None = None) -> bool:

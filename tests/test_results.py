@@ -92,6 +92,28 @@ def test_optional_missing_supporting_files_preserve_partial_result(bundle, tmp_p
     assert load_result_bundle(output).verdict['result'] == 'VERIFIED'
 
 
+def test_saved_ineligible_comparison_shows_reason_without_opening_artifacts(bundle):
+    path = next((bundle / 'results').glob('*/verdict.json'))
+    cell = json.loads(path.read_text())
+    cell['evidence'] = {f'metrics.summary.{key}': value for key, value in {
+        'mapping': 'Both describe exact match',
+        'comparable': False,
+        'left.metric': 'exact_match',
+        'left.value': 0.125,
+        'left.eligible': True,
+        'right.eligible': False,
+        'right.ineligible_reasons': 'Partial coverage',
+    }.items()}
+    path.write_text(json.dumps(cell))
+    Path(cell['artifact']).unlink()
+    saved = load_result_bundle(bundle)
+    report = render_result(saved, format='text')
+    assert '| Metric | exact_match | — |' in report
+    assert '| Reason ineligible | — | Partial coverage |' in report
+    assert 'Difference (right minus left): unavailable' in report
+    assert next(iter(json.loads(render_result(saved, format='json'))['cells'].values())) == cell
+
+
 def test_node_filter_exports_only_selected_declared_outputs(bundle, tmp_path):
     output = export_result_bundle(bundle, tmp_path / 'out', supporting='requested', nodes=('summary',))
     manifest = json.loads((output / 'bundle_manifest.json').read_text())

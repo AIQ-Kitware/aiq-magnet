@@ -71,6 +71,9 @@ class ResultBundle:
         for item in self.manifest.get('artifacts', []):
             if item['source'] == original:
                 return _relative(self.root, item['path'])
+        measurement = self.manifest.get('measurement_bundles', {}).get(original)
+        if measurement is not None:
+            return _relative(self.root, measurement)
         path = Path(original)
         return path if path.is_absolute() else _relative(self.root, original)
 
@@ -178,6 +181,40 @@ def _present_value(name: str, value: Any, level: int = 4) -> list[str]:
     return [f'- **{name}:** {_cell(value)}', '']
 
 
+def _is_comparison(measurements: dict) -> bool:
+    return isinstance(measurements.get('comparable'), bool) and (
+        'mapping' in measurements
+        or 'ineligible_reasons' in measurements
+    )
+
+
+def _present_comparison(measurements: dict) -> list[str]:
+    lines = ['#### Comparison', '']
+    mapping = measurements.get('mapping')
+    if mapping:
+        lines += _present_value('Declared mapping', mapping)
+        lines += ['| | Left | Right |', '| --- | --- | --- |']
+        for field, label in (
+            ('engine', 'Engine'),
+            ('task', 'Task'),
+            ('metric', 'Metric'),
+            ('value', 'Value'),
+            ('eligible', 'Eligible'),
+            ('ineligible_reasons', 'Reason ineligible'),
+            ('measurement_identity', 'Measurement identity'),
+        ):
+            values = [measurements.get(f'{side}.{field}') for side in ('left', 'right')]
+            if field in {'metric', 'value'} or any(v is not None and v != '' for v in values):
+                left, right = (_cell(v) if v is not None and v != '' else '—' for v in values)
+                lines.append(f'| {label} | {left} | {right} |')
+        lines.append('')
+    difference = measurements.get('difference') if measurements['comparable'] else None
+    lines += _present_value('Difference (right minus left)', 'unavailable' if difference is None else difference)
+    if measurements.get('ineligible_reasons'):
+        lines += _present_value('Reason unavailable', measurements['ineligible_reasons'])
+    return lines
+
+
 def render_result(bundle: ResultBundle, *, format: str = 'markdown') -> str:
     """Present stored values. Never evaluate Python claims or load pipelines."""
     if format == 'json':
@@ -208,7 +245,9 @@ def render_result(bundle: ResultBundle, *, format: str = 'markdown') -> str:
         lines += [f'### {key}', '', f"Status: **{cell.get('status', 'UNKNOWN')}**", '',
                   str(cell.get('output') or ''), '']
         measurements = bundle.measurements(cell)
-        if measurements:
+        if _is_comparison(measurements):
+            lines.extend(_present_comparison(measurements))
+        elif measurements:
             lines.extend(_present_value('Measurements', measurements, 4))
         else:
             lines += ['No separately identified measurements; resolved claim inputs follow.', '']
@@ -244,6 +283,24 @@ def write_result_reports(
             file.write(render_result(bundle, format=fmt))
         paths.append(path)
     return paths
+
+
+def _measurement_files(root: Path) -> list[str]:
+    """The files needed to open a successful evaluator measurement bundle."""
+    manifest = _mapping(_relative(root, 'run_manifest.json'))
+    return ['run_manifest.json', 'resolved_request.json', 'results.json',
+            'attempt.json', 'RUN_COMPLETE', 'ATTEMPT_TERMINAL',
+            *(f'native/{row["path"]}' for row in manifest.get('native_artifacts', []))]
+
+
+def _evaluation_summary(path: Path) -> dict:
+    try:
+        content = _mapping(path)
+    except (UnicodeError, ValueError):
+        return {}
+    if str(content.get('schema', '')).startswith('magnet-aiq-evals-node/'):
+        return content
+    return {}
 
 
 def export_result_bundle(
@@ -315,11 +372,25 @@ def export_result_bundle(
         if requests_path.is_file():
             requests = json.loads(requests_path.read_text())
         observed = {item['expected_output']: item for item in requests if item.get('expected_output')}
+        comparison_inputs: dict[str, set[str]] = {}
         if supporting in {'terminal', 'requested'}:
             for cell in bundle.cells.values():
                 original = cell.get('artifact')
                 if original:
                     wanted[original] = ('terminal', str(cell.get('cell') or Path(original).parent.name))
+                measurements = bundle.measurements(cell)
+                # Saved claim evidence identifies the comparison inputs.
+                # comparison.json can describe an earlier view of these nodes.
+                if _is_comparison(measurements):
+                    for side in ('left', 'right'):
+                        locator = measurements.get(f'{side}.fpath')
+                        identity = measurements.get(f'{side}.measurement_identity')
+                        if isinstance(locator, str) and isinstance(identity, str):
+                            comparison_inputs.setdefault(locator, set()).add(identity)
+                            record = observed.get(locator, {})
+                            node = record.get('node', side)
+                            process = record.get('process_id', Path(locator).parent.name)
+                            wanted.setdefault(locator, (node, process))
         if supporting == 'requested':
             for item in requests:
                 if nodes and item['node'] not in nodes:
@@ -327,6 +398,7 @@ def export_result_bundle(
                 original = item.get('expected_output')
                 if original:
                     wanted[original] = (item['node'], item['process_id'])
+        run_receipts: dict[str, list[tuple[str, dict, str]]] = {}
         for i, (original, (node, process)) in enumerate(sorted(wanted.items())):
             path = bundle.artifact_path(original)
             if not path.is_file():
@@ -351,6 +423,39 @@ def export_result_bundle(
                     and manifest['files'][config_rel]['sha256'] != expected
                 ):
                     raise ValueError(f'supporting configuration changed since readout: {original}')
+            if path.suffix != '.json' and original not in comparison_inputs:
+                continue
+            summary = _evaluation_summary(staging / rel)
+            run_source = summary.get('run_path')
+            digest = (summary.get('measurement_identity') or {}).get('digest')
+            if original in comparison_inputs and (
+                comparison_inputs[original] != {digest}
+                or not run_source
+            ):
+                raise ValueError(f'comparison input changed since readout: {original}')
+            if run_source:
+                run_receipts.setdefault(run_source, []).append((rel, summary, process))
+
+        for i, (run_source, receipts) in enumerate(run_receipts.items()):
+            run_path = bundle.artifact_path(run_source)
+            if not run_path.is_dir():
+                manifest['missing_supporting'].extend(
+                    {'source': run_source, 'process_id': process}
+                    for _, _, process in receipts
+                )
+                continue
+            from magnet.backends.aiq_evals.pipeline import (
+                validate_run_summary,
+                validated_run,
+            )
+
+            run_rel = f'measurements/{i:05d}'
+            for name in _measurement_files(run_path):
+                copy(_relative(run_path, name), f'{run_rel}/{name}')
+            _, run = validated_run(staging / receipts[0][0], run_path=staging / run_rel)
+            for _, summary, _ in receipts[1:]:
+                validate_run_summary(summary, run)
+            manifest.setdefault('measurement_bundles', {})[run_source] = run_rel
         for name, path in (attachments or {}).items():
             # Attachments cannot shadow the scientific record or its manifest.
             _relative(staging, name)
@@ -387,6 +492,17 @@ def verify_result_bundle(path: str | os.PathLike) -> dict:
     for item in bundle.manifest.get('artifacts', []):
         if item['path'] not in files:
             errors.append(f'artifact not covered by integrity manifest: {item["path"]}')
+    for rel in bundle.manifest.get('measurement_bundles', {}).values():
+        if f'{rel}/run_manifest.json' not in files:
+            errors.append(f'measurement bundle not covered by integrity manifest: {rel}')
+            continue
+        try:
+            names = _measurement_files(_relative(bundle.root, rel))
+            for name in names:
+                if f'{rel}/{name}' not in files:
+                    errors.append(f'measurement file not covered by integrity manifest: {rel}/{name}')
+        except (OSError, ValueError, KeyError, TypeError) as ex:
+            errors.append(f'invalid measurement inventory at {rel}: {ex}')
     for key in bundle.core_files():
         if key not in files:
             errors.append(f'core file not covered by integrity manifest: {key}')
