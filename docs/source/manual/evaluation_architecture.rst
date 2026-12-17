@@ -16,11 +16,16 @@ and Inspect evaluation options. Model bindings can add declared revision
 and cache information for the same role. Conflicting values fail validation.
 The adapter retains control of run-owned arguments such as log location.
 MAGNET can sweep ``evaluate.inspect_config`` over mappings without importing
-Inspect or adding recipe fields for individual Inspect options. The
-evaluator's canonical request format and identity algorithm are unchanged.
-HELM native run entries and deployment configuration are the next adapter
-milestone. Rich auxiliary provider options, multiple native tasks per
-request and generalized field-level condition queries remain open.
+Inspect or adding recipe fields for individual Inspect options. An Inspect
+role can use a serialized model configuration with its own model arguments
+and generation settings.
+
+HELM recipes can supply ``helm_config.run_entries`` with one native CLI run
+entry per request. Use HELM's run expanders and name a registered model
+deployment with ``model_deployment=``. The worker expands the entry with HELM
+and records the resulting run specs and public registry facts. Equivalent
+legacy and native requests use the same measurement identity within the same
+adapter version. Native batches and richer field-level sweeps remain open.
 
 Keep model family and architecture metadata separate from checkpoint
 identity, serving realization and per-request inference settings. Native
@@ -39,6 +44,13 @@ queryable fields complement the serving digest. An explicitly declared
 Credentials remain runtime inputs. Architecture and provider metadata,
 effective defaults from more engines, and per-request observations can be
 added as supported sources become available.
+
+For selected HELM measurements, ``metrics.<node>.models.primary.configuration.resolved``
+exposes generation, model metadata and registry deployment fields. Inspect
+exposes resolved generation settings under the corresponding model role.
+The saved measurement bundle retains the effective records reported by the
+framework. A revision in ``models.<role>.binding`` is the declared binding
+revision.
 
 A benchmark item is meaningful in the context of its benchmark, dataset
 revision and native task namespace. Model roles and epochs distinguish
@@ -95,9 +107,9 @@ Implementation sequence
 
 The first slice connects offline scheduling, one native Inspect request
 path, serving evidence, and compatibility with existing request and result
-formats. Follow with HELM-native configuration and additional per-role
+formats. The next slice adds HELM-native run entries and per-role Inspect
 settings backed by native fixtures. Expand common facts and item semantics
-when concrete analyses need them. Integrate experiment reporting separately
+when concrete analyses need them. Deliver experiment reporting separately
 and evaluate optional conversions against named consumer requirements.
 
 The integration check uses Inspect 0.3.272 and its deterministic task with

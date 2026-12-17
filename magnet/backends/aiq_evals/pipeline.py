@@ -64,6 +64,7 @@ REQUEST_KEYS = (
     'engine', 'task', 'task_revision', 'data_revision', 'models',
     'task_options', 'generation', 'engine_options',
 )
+NATIVE_CONFIG_KEYS = ('inspect_config', 'helm_config')
 #: Legacy runtime-result slots. They remain empty in declared node config;
 #: generated jobs fill native facts only after execution begins.
 COMPUTED_KEYS = ('measurement_identity', 'import_identity', 'endpoint_provenance')
@@ -72,18 +73,24 @@ EVALUATION_SCHEMA = 'magnet-aiq-evals-node/2'
 
 
 def missing_request_keys(config: dict[str, Any]) -> list[str]:
-    if config.get('inspect_config') is not None:
+    if any(config.get(key) is not None for key in NATIVE_CONFIG_KEYS):
         return []
     return [key for key in ('engine', 'task', 'models') if config.get(key) in (None, '', [])]
 
 
 def build_request_dict(config: dict[str, Any]) -> dict[str, Any]:
     """The ``EvaluationRequest`` a node config describes (no engine import)."""
-    if config.get('inspect_config') is not None:
+    native_keys = [key for key in NATIVE_CONFIG_KEYS if config.get(key) is not None]
+    if len(native_keys) > 1:
+        raise ValueError('EvaluationNode accepts one native evaluation configuration per request')
+    if native_keys:
+        native_key = native_keys[0]
         request = {key: config[key] for key in REQUEST_KEYS if config.get(key) is not None}
-        request['inspect_config'] = _decode_mapping(config['inspect_config'], 'inspect_config')
+        request[native_key] = _decode_mapping(config[native_key], native_key)
         if isinstance(request.get('models'), str):
             request['models'] = json.loads(request['models'])
+        if isinstance(request.get('models'), list):
+            request['models'] = [{'role': 'primary', **model} for model in request['models']]
         return request
     missing = missing_request_keys(config)
     if missing:
@@ -231,6 +238,7 @@ class EvaluationNode(MagnetProcessNode):
         'generation': None,
         'engine_options': None,
         'inspect_config': None,
+        'helm_config': None,
         'expected_serving_digests': None,
         # Native artifacts to import instead of executing. Their content
         # identity (``import_identity``) is part of the node identity.
@@ -339,6 +347,9 @@ class EvaluationNode(MagnetProcessNode):
         """Declared parameters only; native facts are resolved by the command."""
         config = type(super().final_algo_config)(super().final_algo_config)
         self._check_static(config)
+        # Keep existing scheduler IDs for requests predating helm_config.
+        if config.get('helm_config') is None:
+            config.pop('helm_config', None)
         config['measurement_identity'] = None
         config['import_identity'] = None
         config['endpoint_provenance'] = None
@@ -688,6 +699,7 @@ def load_evidence(fpath: str | os.PathLike[str]) -> tuple[dict[str, Any], Any]:
             for model in run.resolved.request.models
         ],
         'serving_configuration': run.resolved.resolved_facts.get('serving_configuration', {}),
+        'model_configuration': run.resolved.resolved_facts.get('model_configuration', {}),
     }, view
 
 
@@ -714,7 +726,7 @@ def load_evaluation_row(node: Any, node_dpath: Any) -> Any:
     """One flat row: ``metrics.<node>.*`` recomputed from the validated run (M5)."""
     from kwdagger.utils import util_dotdict
 
-    from magnet.backends.aiq_evals.projection import flat_metrics
+    from magnet.backends.aiq_evals.projection import flat_metrics, flat_model_configuration
 
     fpath = Path(node_dpath) / node.out_paths[node.primary_out_key]
     try:
@@ -728,6 +740,7 @@ def load_evaluation_row(node: Any, node_dpath: Any) -> Any:
             metrics = _invalid_row(summary, str(ex))
         else:
             metrics = flat_metrics(view.to_dict())
+            metrics.update(flat_model_configuration(summary['model_configuration'], view.selected))
             metrics['action'] = summary['action']
             metrics['import_identity'] = summary.get('import_identity')
             for binding in summary['model_bindings']:

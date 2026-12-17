@@ -76,6 +76,31 @@ inspect_config:
 select: {metric: accuracy, scorer: match}
 ```
 
+## Native HELM configuration
+
+Use a development evaluator checkout that supports `helm_config`. To run
+`helm_generation.yaml` with a native run entry, use the following
+`evaluate.algo_params` mapping. Set `evaluate.worker_python` to the HELM worker
+as in the other recipes.
+
+```yaml
+task_revision: helm-builtin
+data_revision: helm-builtin
+models:
+  - {role: primary, model: simple/model1, revision: local-v1}
+helm_config:
+  run_entries: ["simple_mcqa:model=simple/model1,model_deployment=simple/model1"]
+  max_eval_instances: 10
+select: {metric: exact_match, group: test, score: null}
+```
+
+Sweep `evaluate.helm_config` over mappings to vary a run expander or
+instance limit. The worker resolves the registered deployment at execution.
+For this selector, `metrics.evaluate.models.primary.configuration.resolved`
+contains fields such as `deployment.name`, `deployment.tokenizer` and
+`generation.temperature`. The saved evaluator bundle also retains HELM's
+native run spec and output files.
+
 ## Identity, reuse, and dry runs
 
 Ordinary scheduling and dry runs both compile from the declared request and

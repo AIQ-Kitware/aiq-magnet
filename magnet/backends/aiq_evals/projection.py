@@ -174,3 +174,30 @@ def flat_metrics(view: Mapping[str, Any]) -> dict[str, Any]:
     if view['eligible']:
         flat['score'] = selected['value']
     return flat
+
+
+def flat_model_configuration(
+    roles: Mapping[str, Any], selected: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Expose common resolved fields for the selected measurement's model roles."""
+    metrics = {}
+    for role, facts in roles.items():
+        prefix = f'models.{role}.configuration.resolved'
+        if 'run_specs' in facts:
+            spec = facts['run_specs'].get(selected.get('task'))
+            if spec is None:
+                continue
+            facts = {'source': facts['source'], **spec}
+        for key in ('source', 'model'):
+            metrics[f'{prefix}.{key}'] = facts.get(key)
+        for group, keys in (
+            ('metadata', ('developer', 'parameter_count')),
+            ('deployment', ('name', 'client', 'tokenizer', 'max_sequence_length',
+                            'max_request_length', 'max_sequence_and_generated_tokens_length')),
+            ('generation', ('temperature', 'max_tokens', 'top_p', 'top_k', 'seed', 'num_outputs')),
+        ):
+            values = facts.get(group, {})
+            for key in keys:
+                if key in values:
+                    metrics[f'{prefix}.{group}.{key}'] = values[key]
+    return metrics
