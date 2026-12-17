@@ -10,8 +10,9 @@ from magnet.leasing import LeaseSettings
 
 
 @pytest.mark.parametrize('containerized', [False, True])
+@pytest.mark.parametrize('native_key', ['inspect_config', 'helm_config'])
 def test_evaluation_schedule_is_offline_even_when_not_a_dry_run(
-    tmp_path, monkeypatch, containerized
+    tmp_path, monkeypatch, containerized, native_key,
 ):
     from cmd_queue.cli_boilerplate import CmdQueueConfigMixin
 
@@ -41,22 +42,27 @@ def test_evaluation_schedule_is_offline_even_when_not_a_dry_run(
         queue.write()
 
     monkeypatch.setattr(CmdQueueConfigMixin, 'run_queue', stop_at_execution_boundary)
+    if native_key == 'inspect_config':
+        native_configs = [
+            {'tasks': 'python:missing_native_package:task', 'model': 'openai/remote-alias',
+             'task_args': {'item': item}}
+            for item in (1, 2)
+        ]
+        perf = {'endpoint': 'remote-alias'}
+    else:
+        native_configs = [
+            {'run_entries': ['simple_mcqa:model=simple/model1'], 'max_eval_instances': count}
+            for count in (1, 2)
+        ]
+        perf = {}
     config = {
         'result_node': 'evaluate',
         'pipeline': {'nodes': {'evaluate': {
             'class': 'magnet.backends.aiq_evals.EvaluationNode',
-            'algo_params': {
-                'inspect_config': {'tasks': 'python:missing_native_package:task',
-                                   'model': 'openai/remote-alias'},
-            },
-            'perf_params': {'worker_python': '/target-only/native/bin/python',
-                            'endpoint': 'remote-alias'},
+            'algo_params': {native_key: native_configs[0]},
+            'perf_params': {'worker_python': '/target-only/native/bin/python', **perf},
         }}},
-        'matrix': {'evaluate.inspect_config': [
-            {'tasks': 'python:missing_native_package:task', 'model': 'openai/remote-alias',
-             'task_args': {'item': item}}
-            for item in (1, 2)
-        ]},
+        'matrix': {f'evaluate.{native_key}': native_configs},
     }
     processor = KWDaggerProcessor(config, tmp_path / 'out')
     processor.schedule(
@@ -73,8 +79,10 @@ def test_evaluation_schedule_is_offline_even_when_not_a_dry_run(
         assert node.final_algo_config['measurement_identity'] is None
         assert node.final_algo_config['endpoint_provenance'] is None
         assert '/target-only/native/bin/python' in node.command
-        assert 'runtime_request_file' in node.command
-        assert 'infer-stack run' in node.command
+        assert native_key in node.command
+        if native_key == 'inspect_config':
+            assert 'runtime_request_file' in node.command
+            assert 'infer-stack run' in node.command
     queue.write()
 
 
