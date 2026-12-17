@@ -296,7 +296,7 @@ def _measurement_files(root: Path) -> list[str]:
 def _evaluation_summary(path: Path) -> dict:
     try:
         content = _mapping(path)
-    except (UnicodeError, ValueError):
+    except ValueError:
         return {}
     if str(content.get('schema', '')).startswith('magnet-aiq-evals-node/'):
         return content
@@ -436,26 +436,28 @@ def export_result_bundle(
             if run_source:
                 run_receipts.setdefault(run_source, []).append((rel, summary, process))
 
-        for i, (run_source, receipts) in enumerate(run_receipts.items()):
-            run_path = bundle.artifact_path(run_source)
-            if not run_path.is_dir():
-                manifest['missing_supporting'].extend(
-                    {'source': run_source, 'process_id': process}
-                    for _, _, process in receipts
-                )
-                continue
+        if run_receipts:
             from magnet.backends.aiq_evals.pipeline import (
                 validate_run_summary,
                 validated_run,
             )
 
-            run_rel = f'measurements/{i:05d}'
-            for name in _measurement_files(run_path):
-                copy(_relative(run_path, name), f'{run_rel}/{name}')
-            _, run = validated_run(staging / receipts[0][0], run_path=staging / run_rel)
-            for _, summary, _ in receipts[1:]:
-                validate_run_summary(summary, run)
-            manifest.setdefault('measurement_bundles', {})[run_source] = run_rel
+            for i, (run_source, receipts) in enumerate(run_receipts.items()):
+                run_path = bundle.artifact_path(run_source)
+                if not run_path.is_dir():
+                    manifest['missing_supporting'].extend(
+                        {'source': run_source, 'process_id': process}
+                        for _, _, process in receipts
+                    )
+                    continue
+                run_rel = f'measurements/{i:05d}'
+                for name in _measurement_files(run_path):
+                    copy(_relative(run_path, name), f'{run_rel}/{name}')
+                first_rel, _, _ = receipts[0]
+                _, run = validated_run(staging / first_rel, run_path=staging / run_rel)
+                for _, summary, _ in receipts[1:]:
+                    validate_run_summary(summary, run)
+                manifest.setdefault('measurement_bundles', {})[run_source] = run_rel
         for name, path in (attachments or {}).items():
             # Attachments cannot shadow the scientific record or its manifest.
             _relative(staging, name)
